@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>方块收集者 - 小游戏</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3B82F6',
+                        secondary: '#10B981',
+                        danger: '#EF4444',
+                        dark: '#1F2937',
+                        light: '#F3F4F6'
+                    },
+                    fontFamily: {
+                        game: ['"Press Start 2P"', 'cursive', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .game-shadow {
+                box-shadow: 0 0 15px rgba(59, 130, 246, 0.5);
+            }
+            .pulse-glow {
+                animation: pulse 2s infinite;
+            }
+            @keyframes pulse {
+                0%, 100% {
+                    box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);
+                }
+                50% {
+                    box-shadow: 0 0 20px rgba(59, 130, 246, 0.8);
+                }
+            }
+            .shake {
+                animation: shake 0.5s;
+            }
+            @keyframes shake {
+                0%, 100% { transform: translateX(0); }
+                10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
+                20%, 40%, 60%, 80% { transform: translateX(5px); }
+            }
+        }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+</head>
+<body class="bg-gradient-to-br from-dark to-slate-800 min-h-screen text-light flex flex-col items-center justify-center p-4 font-sans">
+    <div class="max-w-4xl w-full mx-auto">
+        <!-- 游戏标题 -->
+        <h1 class="text-[clamp(1.5rem,5vw,2.5rem)] text-center mb-6 font-game text-primary tracking-wider">
+            方块收集者
+        </h1>
+        
+        <!-- 游戏状态面板 -->
+        <div class="flex flex-wrap justify-between items-center mb-4 px-4 py-2 bg-dark/50 rounded-lg border border-primary/30">
+            <div class="flex items-center gap-2 mb-2 sm:mb-0">
+                <i class="fa fa-star text-yellow-400"></i>
+                <span class="font-bold">分数: <span id="score" class="text-secondary">0</span></span>
+            </div>
+            <div class="flex items-center gap-2 mb-2 sm:mb-0">
+                <i class="fa fa-heart text-danger"></i>
+                <span class="font-bold">生命: <span id="lives" class="text-danger">3</span></span>
+            </div>
+            <div class="flex items-center gap-2">
+                <i class="fa fa-clock-o text-primary"></i>
+                <span class="font-bold">时间: <span id="time" class="text-primary">30</span>s</span>
+            </div>
+        </div>
+        
+        <!-- 游戏容器 -->
+        <div class="relative bg-dark/80 rounded-lg overflow-hidden game-shadow">
+            <canvas id="gameCanvas" class="w-full"></canvas>
+            
+            <!-- 开始菜单 -->
+            <div id="startMenu" class="absolute inset-0 bg-dark/90 flex flex-col items-center justify-center gap-6 p-6 z-10">
+                <h2 class="text-2xl font-game text-primary text-center">准备开始!</h2>
+                <p class="text-center max-w-md">使用 <span class="inline-block px-2 py-1 bg-primary/20 rounded mx-1">左右箭头</span> 或 <span class="inline-block px-2 py-1 bg-primary/20 rounded mx-1">A/D</span> 键移动挡板收集蓝色方块，避开红色方块!</p>
+                <button id="startBtn" class="px-8 py-3 bg-primary hover:bg-primary/80 text-white font-bold rounded-lg transition-all pulse-glow transform hover:scale-105">
+                    开始游戏 <i class="fa fa-play ml-2"></i>
+                </button>
+            </div>
+            
+            <!-- 游戏结束菜单 -->
+            <div id="gameOverMenu" class="absolute inset-0 bg-dark/90 flex flex-col items-center justify-center gap-6 p-6 z-10 hidden">
+                <h2 class="text-2xl font-game text-danger text-center">游戏结束!</h2>
+                <p class="text-xl">最终得分: <span id="finalScore" class="text-secondary font-bold">0</span></p>
+                <button id="restartBtn" class="px-8 py-3 bg-primary hover:bg-primary/80 text-white font-bold rounded-lg transition-all pulse-glow transform hover:scale-105">
+                    再来一局 <i class="fa fa-refresh ml-2"></i>
+                </button>
+            </div>
+            
+            <!-- 暂停菜单 -->
+            <div id="pauseMenu" class="absolute inset-0 bg-dark/90 flex flex-col items-center justify-center gap-6 p-6 z-10 hidden">
+                <h2 class="text-2xl font-game text-primary text-center">游戏暂停</h2>
+                <button id="resumeBtn" class="px-8 py-3 bg-primary hover:bg-primary/80 text-white font-bold rounded-lg transition-all pulse-glow transform hover:scale-105">
+                    继续游戏 <i class="fa fa-play ml-2"></i>
+                </button>
+            </div>
+        </div>
+        
+        <!-- 控制按钮 (移动设备) -->
+        <div class="flex justify-between mt-6 sm:hidden">
+            <button id="leftBtn" class="w-24 h-16 bg-dark/50 hover:bg-primary/30 text-3xl rounded-lg flex items-center justify-center transition-all">
+                <i class="fa fa-arrow-left"></i>
+            </button>
+            <button id="pauseBtn" class="w-16 h-16 bg-dark/50 hover:bg-primary/30 text-xl rounded-lg flex items-center justify-center transition-all">
+                <i class="fa fa-pause"></i>
+            </button>
+            <button id="rightBtn" class="w-24 h-16 bg-dark/50 hover:bg-primary/30 text-3xl rounded-lg flex items-center justify-center transition-all">
+                <i class="fa fa-arrow-right"></i>
+            </button>
+        </div>
+        
+        <!-- 游戏说明 -->
+        <div class="mt-6 text-sm text-light/70 bg-dark/30 p-4 rounded-lg">
+            <h3 class="font-bold mb-2 text-primary">游戏说明:</h3>
+            <ul class="list-disc list-inside space-y-1">
+                <li>收集蓝色方块 +10 分</li>
+                <li>收集黄色方块 +20 分和额外1秒时间</li>
+                <li>碰到红色方块 -1 条生命</li>
+                <li>游戏时长30秒，尽可能获得高分</li>
+                <li>按 <kbd class="px-2 py-1 bg-dark rounded text-xs">P</kbd> 键暂停游戏</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        // 游戏初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            // 获取画布和上下文
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            // 设置画布尺寸
+            function resizeCanvas() {
+                const container = canvas.parentElement;
+                canvas.width = container.clientWidth;
+                canvas.height = 400;
+            }
+            
+            // 初始化时调整画布大小，并在窗口大小改变时重新调整
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            
+            // 游戏状态
+            const gameState = {
+                score: 0,
+                lives: 3,
+                time: 30,
+                isRunning: false,
+                isPaused: false,
+                gameLoop: null,
+                lastTimestamp: 0,
+                spawnTimer: 0,
+                spawnInterval: 800 // 方块生成间隔(毫秒)
+            };
+            
+            // 玩家挡板
+            const player = {
+                x: canvas.width / 2 - 50,
+                y: canvas.height - 30,
+                width: 100,
+                height: 20,
+                speed: 8,
+                dx: 0
+            };
+            
+            // 方块数组
+            let blocks = [];
+            
+            // 按键状态
+            const keys = {
+                left: false,
+                right: false,
+                pause: false
+            };
+            
+            // 生成随机方块
+            function spawnBlock() {
+                // 随机方块类型: 1=蓝色(普通), 2=红色(危险), 3=黄色(加分)
+                const type = Math.random() < 0.7 ? 1 : (Math.random() < 0.5 ? 2 : 3);
+                
+                // 根据类型设置颜色和分数
+                let color, points;
+                switch(type) {
+                    case 1:
+                        color = '#3B82F6'; // 蓝色
+                        points = 10;
+                        break;
+                    case 2:
+                        color = '#EF4444'; // 红色
+                        points = -1; // 表示减命
+                        break;
+                    case 3:
+                        color = '#FBBF24'; // 黄色
+                        points = 20;
+                        break;
+                }
+                
+                // 随机位置和速度
+                const block = {
+                    x: Math.random() * (canvas.width - 30),
+                    y: -30,
+                    width: 30,
+                    height: 30,
+                    speed: 2 + Math.random() * 3, // 2-5之间的随机速度
+                    color: color,
+                    type: type,
+                    points: points
+                };
+                
+                blocks.push(block);
+            }
+            
+            // 绘制玩家挡板
+            function drawPlayer() {
+                ctx.fillStyle = '#3B82F6'; // 蓝色
+                ctx.fillRect(player.x, player.y, player.width, player.height);
+                
+                // 挡板发光效果
+                ctx.shadowColor = '#3B82F6';
+                ctx.shadowBlur = 15;
+                ctx.fill();
+                ctx.shadowBlur = 0; // 重置阴影
+            }
+            
+            // 绘制方块
+            function drawBlocks() {
+                blocks.forEach(block => {
+                    ctx.fillStyle = block.color;
+                    
+                    // 根据方块类型添加特殊效果
+                    if (block.type === 2) {
+                        // 红色方块添加脉冲效果
+                        ctx.shadowColor = '#EF4444';
+                        ctx.shadowBlur = 10;
+                    } else if (block.type === 3) {
+                        // 黄色方块添加闪烁效果
+                        ctx.shadowColor = '#FBBF24';
+                        ctx.shadowBlur = 15;
+                    }
+                    
+                    ctx.fillRect(block.x, block.y, block.width, block.height);
+                    ctx.shadowBlur = 0; // 重置阴影
+                });
+            }
+            
+            // 更新玩家位置
+            function updatePlayer() {
+                // 移动玩家
+                player.x += player.dx;
+                
+                // 边界检测
+                if (player.x < 0) {
+                    player.x = 0;
+                }
+                if (player.x + player.width > canvas.width) {
+                    player.x = canvas.width - player.width;
+                }
+            }
+            
+            // 更新方块位置
+            function updateBlocks() {
+                blocks.forEach((block, index) => {
+                    block.y += block.speed;
+                    
+                    // 移除超出画布的方块
+                    if (block.y > canvas.height) {
+                        blocks.splice(index, 1);
+                    }
+                });
+            }
+            
+            // 检测碰撞
+            function checkCollisions() {
+                blocks.forEach((block, index) => {
+                    // 简单的矩形碰撞检测
+                    if (
+                        player.x < block.x + block.width &&
+                        player.x + player.width > block.x &&
+                        player.y < block.y + block.height &&
+                        player.y + player.height > block.y
+                    ) {
+                        // 处理碰撞
+                        handleCollision(block);
+                        // 移除被碰撞的方块
+                        blocks.splice(index, 1);
+                    }
+                });
+            }
+            
+            // 处理碰撞
+            function handleCollision(block) {
+                const scoreElement = document.getElementById('score');
+                const livesElement = document.getElementById('lives');
+                
+                if (block.type === 1 || block.type === 3) {
+                    // 收集加分方块
+                    gameState.score += block.points;
+                    scoreElement.textContent = gameState.score;
+                    
+                    // 黄色方块额外加时间
+                    if (block.type === 3) {
+                        gameState.time += 1;
+                        document.getElementById('time').textContent = gameState.time;
+                        
+                        // 加分动画
+                        const bonus = document.createElement('div');
+                        bonus.textContent = `+${block.points}`;
+                        bonus.className = 'absolute text-yellow-400 font-bold text-xl pointer-events-none';
+                        bonus.style.left = `${block.x}px`;
+                        bonus.style.top = `${block.y}px`;
+                        canvas.parentElement.appendChild(bonus);
+                        
+                        // 动画效果
+                        setTimeout(() => {
+                            bonus.style.transition = 'all 0.5s ease-out';
+                            bonus.style.transform = 'translateY(-30px)';
+                            bonus.style.opacity = '0';
+                            
+                            setTimeout(() => bonus.remove(), 500);
+                        }, 10);
+                    }
+                } else if (block.type === 2) {
+                    // 碰到危险方块
+                    gameState.lives--;
+                    livesElement.textContent = gameState.lives;
+                    
+                    // 震动效果
+                    canvas.parentElement.classList.add('shake');
+                    setTimeout(() => {
+                        canvas.parentElement.classList.remove('shake');
+                    }, 500);
+                    
+                    // 检查是否游戏结束
+                    if (gameState.lives <= 0) {
+                        endGame();
+                    }
+                }
+            }
+            
+            // 清除画布
+            function clearCanvas() {
+                ctx.fillStyle = '#111827'; // 深色背景
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+            
+            // 游戏循环
+            function gameLoop(timestamp) {
+                if (!gameState.lastTimestamp) gameState.lastTimestamp = timestamp;
+                const deltaTime = timestamp - gameState.lastTimestamp;
+                
+                // 清除画布
+                clearCanvas();
+                
+                // 更新游戏状态
+                updatePlayer();
+                updateBlocks();
+                checkCollisions();
+                
+                // 绘制游戏元素
+                drawPlayer();
+                drawBlocks();
+                
+                // 控制方块生成
+                gameState.spawnTimer += deltaTime;
+                if (gameState.spawnTimer > gameState.spawnInterval) {
+                    spawnBlock();
+                    gameState.spawnTimer = 0;
+                    
+                    // 随着时间增加，提高游戏难度
+                    if (gameState.spawnInterval > 300) {
+                        gameState.spawnInterval -= 0.5;
+                    }
+                }
+                
+                // 时间更新
+                if (timestamp % 1000 < deltaTime) { // 大约每秒更新一次
+                    gameState.time--;
+                    document.getElementById('time').textContent = gameState.time;
+                    
+                    // 时间到，游戏结束
+                    if (gameState.time <= 0) {
+                        endGame();
+                        return;
+                    }
+                }
+                
+                gameState.lastTimestamp = timestamp;
+                
+                // 继续游戏循环
+                if (gameState.isRunning && !gameState.isPaused) {
+                    gameState.gameLoop = requestAnimationFrame(gameLoop);
+                }
+            }
+            
+            // 开始游戏
+            function startGame() {
+                // 重置游戏状态
+                gameState.score = 0;
+                gameState.lives = 3;
+                gameState.time = 30;
+                gameState.isRunning = true;
+                gameState.isPaused = false;
+                gameState.spawnInterval = 800;
+                blocks = [];
+                
+                // 重置玩家位置
+                player.x = canvas.width / 2 - player.width / 2;
+                player.dx = 0;
+                
+                // 更新UI
+                document.getElementById('score').textContent = gameState.score;
+                document.getElementById('lives').textContent = gameState.lives;
+                document.getElementById('time').textContent = gameState.time;
+                
+                // 隐藏菜单
+                document.getElementById('startMenu').classList.add('hidden');
+                document.getElementById('gameOverMenu').classList.add('hidden');
+                document.getElementById('pauseMenu').classList.add('hidden');
+                
+                // 开始游戏循环
+                gameState.gameLoop = requestAnimationFrame(gameLoop);
+            }
+            
+            // 结束游戏
+            function endGame() {
+                gameState.isRunning = false;
+                cancelAnimationFrame(gameState.gameLoop);
+                
+                // 显示游戏结束菜单
+                document.getElementById('finalScore').textContent = gameState.score;
+                document.getElementById('gameOverMenu').classList.remove('hidden');
+            }
+            
+            // 暂停/继续游戏
+            function togglePause() {
+                if (!gameState.isRunning) return;
+                
+                gameState.isPaused = !gameState.isPaused;
+                
+                if (gameState.isPaused) {
+                    cancelAnimationFrame(gameState.gameLoop);
+                    document.getElementById('pauseMenu').classList.remove('hidden');
+                } else {
+                    document.getElementById('pauseMenu').classList.add('hidden');
+                    gameState.lastTimestamp = 0; // 重置时间戳，避免暂停期间的时间累积
+                    gameState.gameLoop = requestAnimationFrame(gameLoop);
+                }
+            }
+            
+            // 键盘控制
+            document.addEventListener('keydown', (e) => {
+                switch(e.key) {
+                    case 'ArrowLeft':
+                    case 'a':
+                    case 'A':
+                        keys.left = true;
+                        player.dx = -player.speed;
+                        break;
+                    case 'ArrowRight':
+                    case 'd':
+                    case 'D':
+                        keys.right = true;
+                        player.dx = player.speed;
+                        break;
+                    case 'p':
+                    case 'P':
+                        if (!keys.pause) {
+                            togglePause();
+                            keys.pause = true;
+                        }
+                        break;
+                }
+            });
+            
+            document.addEventListener('keyup', (e) => {
+                switch(e.key) {
+                    case 'ArrowLeft':
+                    case 'a':
+                    case 'A':
+                        keys.left = false;
+                        if (!keys.right) player.dx = 0;
+                        else player.dx = player.speed;
+                        break;
+                    case 'ArrowRight':
+                    case 'd':
+                    case 'D':
+                        keys.right = false;
+                        if (!keys.left) player.dx = 0;
+                        else player.dx = -player.speed;
+                        break;
+                    case 'p':
+                    case 'P':
+                        keys.pause = false;
+                        break;
+                }
+            });
+            
+            // 移动设备触摸控制
+            const leftBtn = document.getElementById('leftBtn');
+            const rightBtn = document.getElementById('rightBtn');
+            const pauseBtn = document.getElementById('pauseBtn');
+            
+            leftBtn.addEventListener('touchstart', () => {
+                player.dx = -player.speed;
+            });
+            
+            leftBtn.addEventListener('touchend', () => {
+                if (!keys.right) player.dx = 0;
+                else player.dx = player.speed;
+            });
+            
+            rightBtn.addEventListener('touchstart', () => {
+                player.dx = player.speed;
+            });
+            
+            rightBtn.addEventListener('touchend', () => {
+                if (!keys.left) player.dx = 0;
+                else player.dx = -player.speed;
+            });
+            
+            pauseBtn.addEventListener('click', togglePause);
+            
+            // 按钮事件监听
+            document.getElementById('startBtn').addEventListener('click', startGame);
+            document.getElementById('restartBtn').addEventListener('click', startGame);
+            document.getElementById('resumeBtn').addEventListener('click', togglePause);
+        });
+    </script>
+</body>
+</html>
